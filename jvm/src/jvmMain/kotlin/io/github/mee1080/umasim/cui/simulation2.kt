@@ -26,6 +26,7 @@ fun doSimulation2(
     evaluateUpperRate: Double = 0.2,
     scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
     events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
 ) {
     doSimulation2(
         scenario,
@@ -41,6 +42,7 @@ fun doSimulation2(
         evaluateUpperRate,
         scenarioEvents,
         events,
+        ignoreDefaultSupportHint,
     )
 }
 
@@ -58,6 +60,29 @@ fun doSimulation2(
     evaluateUpperRate: Double = 0.2,
     scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
     events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
+) {
+    doSimulation2(
+        scenario, chara, defaultSupport, targetStatus, rarity, talent, factor, testCount, selector,
+        evaluateSetting.toPiecewise(), evaluateUpperRate, scenarioEvents, events, ignoreDefaultSupportHint,
+    )
+}
+
+fun doSimulation2(
+    scenario: Scenario,
+    chara: Chara,
+    defaultSupport: Array<SupportCard>,
+    targetStatus: StatusType,
+    rarity: IntRange = 2..3,
+    talent: IntRange = 4..4,
+    factor: List<Pair<StatusType, Int>>,
+    testCount: Int,
+    selector: () -> ActionSelector,
+    evaluateSetting: PiecewiseEvaluateSetting,
+    evaluateUpperRate: Double = 0.2,
+    scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
+    events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
 ) {
     doSimulation2(
         scenario,
@@ -73,6 +98,7 @@ fun doSimulation2(
         evaluateUpperRate,
         scenarioEvents,
         events,
+        ignoreDefaultSupportHint,
     )
 }
 
@@ -88,6 +114,7 @@ fun doSimulation2(
     evaluateUpperRate: Double = 0.2,
     scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
     events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
 ) {
     doSimulation2(
         scenario,
@@ -101,6 +128,7 @@ fun doSimulation2(
         evaluateUpperRate,
         scenarioEvents,
         events,
+        ignoreDefaultSupportHint,
     )
 }
 
@@ -116,15 +144,40 @@ fun doSimulation2(
     evaluateUpperRate: Double = 0.2,
     scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
     events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
 ) {
+    doSimulation2(
+        scenario, chara, defaultSupport, target, factor, testCount, selector,
+        evaluateSetting.toPiecewise(), evaluateUpperRate, scenarioEvents, events, ignoreDefaultSupportHint,
+    )
+}
+
+fun doSimulation2(
+    scenario: Scenario,
+    chara: Chara,
+    defaultSupport: Array<SupportCard>,
+    target: List<SupportCard>,
+    factor: List<Pair<StatusType, Int>>,
+    testCount: Int,
+    selector: () -> ActionSelector,
+    evaluateSetting: PiecewiseEvaluateSetting,
+    evaluateUpperRate: Double = 0.2,
+    scenarioEvents: ((SimulationState) -> ScenarioEvents)? = null,
+    events: (SimulationState) -> SimulationEvents = { RandomEvents(it) },
+    ignoreDefaultSupportHint: Boolean = true,
+) {
+    // ヒントを無視する場合は、スキルを空にしてヒント発生時にステータス上昇のみとする
+    val baseSupport = if (ignoreDefaultSupportHint) {
+        defaultSupport.map { it.copy(skills = emptyList()) }
+    } else defaultSupport.toList()
     println(chara.name)
-    defaultSupport.forEach { println(it.name) }
+    baseSupport.forEach { println(it.name) }
     println(factor.joinToString(",") { "${it.first} ${it.second}" })
     println("start ${LocalDateTime.now()}")
     runBlocking {
         target.map { card ->
             launch(context) {
-                val useSupport = listOf(*defaultSupport, card)
+                val useSupport = (baseSupport + card).sortedBy { it.id }
                 val (score, evaluator) = Runner.runAndEvaluate(
                     testCount,
                     scenario,

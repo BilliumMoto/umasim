@@ -145,7 +145,7 @@ private fun SimulationState.calcTrainingFailureRate(training: TrainingBase, supp
     if (status.hp >= 100) return 0
     val base = (status.hp - 100) * (status.hp * 10 - training.failureRate) / 400.0
     val supportFailureRate = support.map { it.card.failureRate() }.fold(1.0) { acc, d -> acc * d }
-    val scenarioFailureRate = (100 - scenario.calculator.getFailureRateDown(this)) / 100.0
+    val scenarioFailureRate = (100 - scenario.calculator.getFailureRateDown(this, training, support)) / 100.0
     val supported = base * supportFailureRate * scenarioFailureRate
     val supportedInRange = max(0, min(99, ceil(supported).toInt()))
     return max(0, min(100, supportedInRange + conditionFailureRate))
@@ -160,7 +160,14 @@ fun SimulationState.predictSleep(): Array<Action> {
                 )
             )
         )
-    } else arrayOf(
+    } else predictNormalSleep()
+}
+
+/**
+ * 夏合宿以外のお休み、お出かけ
+ */
+fun SimulationState.predictNormalSleep(): Array<Action> {
+    return arrayOf(
         Sleep(
             listOf(
                 Status(hp = 70) to 25,
@@ -191,29 +198,7 @@ fun SimulationState.predictSleep(): Array<Action> {
 
 fun SimulationState.predictRace(race: RaceEntry, goal: Boolean = true): Race {
     var status = scenario.calculator.calcBaseRaceStatus(this, race, goal)
-        ?: if (goal) when (race.grade) {
-            RaceGrade.DEBUT -> raceStatus(3, 3, 30)
-            RaceGrade.PRE_OPEN -> raceStatus(3, 3, 30)
-            RaceGrade.OPEN -> raceStatus(3, 3, 30)
-            RaceGrade.G3 -> raceStatus(4, 3, 35)
-            RaceGrade.G2 -> raceStatus(4, 3, 35)
-            RaceGrade.G1 -> raceStatus(5, 3, 45)
-            RaceGrade.FINALS -> when (race.turn) {
-                74 -> raceStatus(5, 10, 40)
-                76 -> raceStatus(5, 10, 60)
-                78 -> raceStatus(5, 10, 80)
-                else -> Status()
-            }
-
-            RaceGrade.UNKNOWN -> Status()
-        } else when (race.grade) {
-            RaceGrade.PRE_OPEN -> raceStatus(1, 5, 30)
-            RaceGrade.OPEN -> raceStatus(1, 5, 30)
-            RaceGrade.G3 -> raceStatus(1, 8, 35)
-            RaceGrade.G2 -> raceStatus(1, 8, 35)
-            RaceGrade.G1 -> raceStatus(1, 10, 45)
-            else -> Status()
-        }
+        ?: defaultBaseRaceStatus(race, goal)
     status += Status(
         hp = if (goal) 0 else -15,
         // やる気は3連続出走以上で強制低下扱い
@@ -225,10 +210,40 @@ fun SimulationState.predictRace(race: RaceEntry, goal: Boolean = true): Race {
     return Race(goal, race.name, race.grade, StatusActionResult(status, scenarioParam))
 }
 
-fun SimulationState.raceStatus(count: Int, value: Int, skillPt: Int): Status {
-    val bonusValue = value * (100 + totalRaceBonus) / 100
+fun SimulationState.defaultBaseRaceStatus(
+    race: RaceEntry,
+    goal: Boolean,
+    raceBonus: Int = totalRaceBonus,
+): Status {
+    return if (goal) when (race.grade) {
+        RaceGrade.DEBUT -> raceStatus(3, 3, 30, raceBonus)
+        RaceGrade.PRE_OPEN -> raceStatus(3, 3, 30, raceBonus)
+        RaceGrade.OPEN -> raceStatus(3, 3, 30, raceBonus)
+        RaceGrade.G3 -> raceStatus(4, 3, 35, raceBonus)
+        RaceGrade.G2 -> raceStatus(4, 3, 35, raceBonus)
+        RaceGrade.G1 -> raceStatus(5, 3, 45, raceBonus)
+        RaceGrade.FINALS -> when (race.turn) {
+            74 -> raceStatus(5, 10, 40, raceBonus)
+            76 -> raceStatus(5, 10, 60, raceBonus)
+            78 -> raceStatus(5, 10, 80, raceBonus)
+            else -> Status()
+        }
+
+        RaceGrade.UNKNOWN -> Status()
+    } else when (race.grade) {
+        RaceGrade.PRE_OPEN -> raceStatus(1, 5, 30, raceBonus)
+        RaceGrade.OPEN -> raceStatus(1, 5, 30, raceBonus)
+        RaceGrade.G3 -> raceStatus(1, 8, 35, raceBonus)
+        RaceGrade.G2 -> raceStatus(1, 8, 35, raceBonus)
+        RaceGrade.G1 -> raceStatus(1, 10, 45, raceBonus)
+        else -> Status()
+    }
+}
+
+fun SimulationState.raceStatus(count: Int, value: Int, skillPt: Int, raceBonus: Int = totalRaceBonus): Status {
+    val bonusValue = value * (100 + raceBonus) / 100
     val targets = randomTrainingType(count).map { it to bonusValue }.toTypedArray()
-    return Status(skillPt = skillPt * (100 + totalRaceBonus) / 100).add(*targets)
+    return Status(skillPt = skillPt * (100 + raceBonus) / 100).add(*targets)
 }
 
 fun SimulationState.raceFanCount(base: Int): Int {

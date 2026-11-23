@@ -192,7 +192,7 @@ private fun MemberState.onTurnChange(turn: Int, state: SimulationState): MemberS
     // ヒントアイコン表示、情熱ゾーン減少
     val supportState = supportState?.copy(
         hintIcon = !outingType && (
-                state.forceHint || (!scenarioState.hintBlocked && card.checkHint(state.hintFrequencyUp(position)))
+                state.forceHint || (!scenarioState.hintBlocked && card.checkHint(state.hintFrequencyUp(this)))
                 ),
         passionTurn = max(0, supportState.passionTurn - 1),
         currentTurnSpecialityUp = supportState.nextTurnSpecialityUp,
@@ -209,6 +209,7 @@ private fun MemberState.selectPosition(turn: Int, state: SimulationState): Membe
     if (state.scenario == Scenario.LARC && turn < 3 && charaName == "佐岳メイ") return this
     if (state.scenario == Scenario.MUJINTO && turn < 3 && charaName == "タッカーブライン") return this
     if (state.scenario == Scenario.ONSEN && turn < 3 && charaName == "保科健子") return this
+    if (state.scenario == Scenario.SHUNTAISAI && turn < 3 && charaName == "吾妻") return this
 
     // 各トレーニングに配置
     var position: StatusType
@@ -218,7 +219,7 @@ private fun MemberState.selectPosition(turn: Int, state: SimulationState): Membe
             *Calculator.calcCardPositionSelection(
                 state.baseCalcInfo,
                 this,
-                if (guest) 0 else state.specialityRateUp(card.type),
+                if (guest) 0 else state.specialityRateUp(this),
                 state.positionRateUp,
                 forceSpecialityEnabled = true,
             )
@@ -229,7 +230,7 @@ private fun MemberState.selectPosition(turn: Int, state: SimulationState): Membe
                     state.baseCalcInfo,
                     this,
                     supportState?.let {
-                        it.currentTurnSpecialityUp + state.specialityRateUp(card.type)
+                        it.currentTurnSpecialityUp + state.specialityRateUp(this)
                     } ?: 0,
                     state.positionRateUp,
                 )
@@ -312,7 +313,9 @@ suspend fun SimulationState.applyStatusAction(
     // Action結果反映
     val newState = when (action) {
         is Training -> {
-            val newTraining = if (result.success && !isLevelUpTurn) training.map {
+            // 駿大祭の演目稽古はトレーニングLvアップの回数に含まない
+            val levelUpCount = result.success && !isLevelUpTurn && shuntaisaiStatus?.isPractice(action.type) != true
+            val newTraining = if (levelUpCount) training.map {
                 if (action.type == it.type) {
                     it.applyAction(action, scenario.trainingAutoLevelUp)
                 } else it
@@ -467,14 +470,14 @@ private fun SimulationState.selectTrainingHint(
     support: List<MemberState>,
     position: StatusType,
 ): Pair<Status, List<MemberState>> {
+    val hintCountUp = hintCountUp(position, support)
     return if (allSupportHint(position)) {
         // ステータス上昇はCalculatorで計算済み
-        val hintSupportList = support.filter { !it.outingType }
+        val hintSupportList = support.filter { isAllSupportHintTarget(it) }
         hintSupportList.map { hintSupport ->
-            val hintSkill = (hintSupport.card.skills.filter { !status.skillHint.containsKey(it) } + "").random()
-            Status(
-                skillHint = if (hintSkill.isEmpty()) emptyMap() else mapOf(hintSkill to 1 + hintSupport.card.hintLevel),
-            )
+            val hintSkills = hintSupport.card.skills.filter { !status.skillHint.containsKey(it) }
+                .shuffled().take(1 + hintCountUp)
+            Status(skillHint = hintSkills.associateWith { 1 + hintSupport.card.hintLevel })
         }.fold(Status()) { acc, status ->
             acc + status
         } to hintSupportList
@@ -484,12 +487,16 @@ private fun SimulationState.selectTrainingHint(
         val hintSupport = hintSupportList.random()
         hintSupport.selectHint(
             status,
-            1 + hintCountPlus,
+            1 + hintCountPlus + hintCountUp,
         ) to listOf(hintSupport)
     }
 }
 
-private fun MemberState.selectHint(currentStatus: Status, count: Int = 1, hintCountUpEnabled: Boolean = true): Status {
+private fun MemberState.selectHint(
+    currentStatus: Status,
+    count: Int = 1,
+    hintCountUpEnabled: Boolean = true,
+): Status {
     var result = Status()
     repeat(count + (if (hintCountUpEnabled) card.hintCountUp(relation) else 0)) {
         val hintSkill = (card.skills.filter {
@@ -566,7 +573,7 @@ fun SimulationState.applyItem(item: ShopItem): SimulationState {
     }.copy(possessionItem = possessionItem - item)
 }
 
-private fun MemberState.addRelation(relation: Int): MemberState {
+fun MemberState.addRelation(relation: Int): MemberState {
     return copy(
         supportState = supportState?.copy(
             relation = min(100, supportState.relation + relation)
@@ -725,7 +732,7 @@ private suspend fun SimulationState.applyScenarioActionParam(
         is OnsenActionParam -> OnsenCalculator.applyScenarioActionParam(this, result, param, selector)
         is BCActionParam -> BCCalculator.applyScenarioActionParam(this, result, param)
         is RamenActionParam -> RamenCalculator.applyScenarioActionParam(this, param)
-        is ShuntaisaiActionParam -> ShuntaisaiCalculator.applyScenarioActionParam(this, param)
+        is ShuntaisaiActionParam -> ShuntaisaiCalculator.applyScenarioActionParam(this, action, param)
     }
 }
 

@@ -114,7 +114,7 @@ data class SimulationState(
             "大輪の輝き" to -2,
         ).sumOf { if (condition.contains(it.first)) it.second else 0 }
 
-    val levelUpTurns get() = scenario.levelUpTurns
+    val levelUpTurns get() = shuntaisaiStatus?.campTurns ?: scenario.levelUpTurns
 
     val isLevelUpTurn get() = levelUpTurns.contains(turn)
 
@@ -155,6 +155,14 @@ data class SimulationState(
         return scenario.calculator.getHintFrequencyUp(this, position)
     }
 
+    fun hintFrequencyUp(member: MemberState): Int {
+        return scenario.calculator.getHintFrequencyUp(this, member)
+    }
+
+    fun hintCountUp(position: StatusType, member: List<MemberState>): Int {
+        return scenario.calculator.getHintCountUp(this, position, member)
+    }
+
     val forceHint = uafStatus?.forceHint ?: false
 
     val forceHintCount get() = scenario.calculator.getForceHintCount(this)
@@ -166,6 +174,10 @@ data class SimulationState(
 
     fun allSupportHint(position: StatusType): Boolean {
         return scenario.calculator.isAllSupportHint(this, position)
+    }
+
+    fun isAllSupportHintTarget(member: MemberState): Boolean {
+        return scenario.calculator.isAllSupportHintTarget(this, member)
     }
 
     val supportEventEffect = gmStatus?.wisdomSupportEventEffect
@@ -193,7 +205,7 @@ data class SimulationState(
         scenarioStatus = scenarioStatus,
     )
 
-    fun specialityRateUp(cardType: StatusType) = scenario.calculator.getSpecialityRateUp(this, cardType)
+    fun specialityRateUp(member: MemberState) = scenario.calculator.getMemberSpecialityRateUp(this, member)
 
     val positionRateUp by lazy {
         support.sumOf { it.card.positionRateUp(it.relation) } + scenario.calculator.getPositionRateUp(this)
