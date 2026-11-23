@@ -117,7 +117,7 @@ def objective(trial):
     gaugeMaxScore3 = trial.suggest_int ('gaugeMaxScore3', 0, 10000, step=500)
 
 
-    cmd = f'java -Dfile.encoding=UTF-8 -jar ../cli/build/libs/cli.jar --data-dir ../data'\
+    cmd = f'java -Dfile.encoding=UTF-8 -cp ../cli/build/libs/cli.jar io.github.mee1080.umasim.cli.RamenCliKt --data-dir ../data'\
           f' --count {count}'\
           f' --evaluate {mode}'\
           f' --chara "[初うらら♪さくさくら]ハルウララ" 5 5'\

@@ -49,6 +49,48 @@ class RaceCalculatorTest {
         }
     }
 
+    /**
+     * Tested feature: A chained skill requires its specified prior invoke and rejects a missing prior invoke.
+     * Check: Record the first and second invokes in turn, then request an invoke absent from the skill.
+     * Mocks: A synthetic skill with distinct first and second invoke identifiers.
+     * Test would be deprecated if: The race simulator stops supporting conditions on earlier invokes of the same skill.
+     */
+    @Test
+    fun chainedSkillRequiresItsSpecifiedInvoke() {
+        val template = allInSkill()
+        val (first, next) = template.invokes
+        val second = next.copy(
+            conditions = listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", first.index))),
+        )
+        val skill = template.copy(invokes = listOf(first, second))
+        val setting = RaceSetting()
+        val state = RaceState(
+            RaceSettingWithPassive(setting, PassiveBonus()),
+            RaceSimulationState(),
+            SystemSetting(),
+            null,
+        )
+        val check = checkCondition(
+            skill,
+            listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", second.index))),
+            setting,
+            CalculatedConditions(),
+        )
+
+        state.simulation.coolDownMap[first.coolDownId] = 0
+        assertFalse(check(state))
+        state.simulation.coolDownMap[second.coolDownId] = 0
+        assertTrue(check(state))
+        assertFailsWith<IllegalArgumentException> {
+            checkCondition(
+                skill,
+                listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", 99))),
+                setting,
+                CalculatedConditions(),
+            )
+        }
+    }
+
     @Test
     fun passiveSkillSelectsFirstMatchingInvoke() {
         val skill = allInSkill()

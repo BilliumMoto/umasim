@@ -42,7 +42,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 * `Simulator` / `Runner` が 1 育成を回すエントリポイント。各ターンで選択可能な `Action` を列挙し、`ActionSelector`（`core/.../ai/` に各シナリオ用実装）が行動を選択、`SimulationStateUpdater` が `SimulationState` に反映する。
 * 上昇量計算は `Calculator`、行動結果の予測は `ActionPredictor`、評価は `Evaluator`。
 * シナリオ差分は `Scenario` enum に集約されている。各エントリが `trainingData`・`scenarioEvents`・`calculator`（`ScenarioCalculator` 実装）などを持ち、共通処理はこれらのフックを呼ぶ形でシナリオ固有処理に委譲する。シナリオ固有の状態は `SimulationState.scenarioStatus`（`ScenarioStatus` 実装）。
-* `cli` モジュールは育成シミュレーションをバッチ実行するためのもの（jar の Main は `RamenCliKt`）。`optimize/` の Python（Optuna）からパラメータ探索に使われる。
+* `cli` モジュールは育成シミュレーションをバッチ実行するためのもの（jar の Main は `ShuntaisaiCliKt`。ラーメン杯は同じ jar の `RamenCliKt` をクラスパスから直接呼ぶ）。`optimize/` の Python（Optuna）からパラメータ探索に使われる。
 
 ### レースシミュレーション（race / compose / mcp）
 

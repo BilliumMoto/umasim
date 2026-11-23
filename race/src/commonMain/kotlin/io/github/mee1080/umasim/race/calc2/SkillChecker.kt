@@ -283,7 +283,9 @@ private fun checkCondition(
         "change_order_up_finalcorner_after" -> condition.checkSpecialState()
 
         "is_activate_other_skill_detail" -> condition.withAssert("==") {
-            val targetId = skill.invokes.firstOrNull { it.index == condition.value }?.coolDownId ?: skill.id
+            val targetId = requireNotNull(skill.invokes.firstOrNull { it.index == condition.value }) {
+                "Skill ${skill.id} references missing invoke ${condition.value}: $condition"
+            }.coolDownId
             { simulation.coolDownMap.containsKey(targetId) }
         }
 
