@@ -88,10 +88,11 @@ class ApproximateStartContinue(
     override val valueOnStart: Int = 0,
 ) : ApproximateCondition {
     override fun update(state: RaceState, value: Int): Int {
+        val draw = state.baselineStateRecorder?.controlDraw(value) ?: Random.nextDouble()
         return if (value == 0) {
-            if (Random.nextDouble() < start) 1 else 0
+            if (draw < start) 1 else 0
         } else {
-            if (Random.nextDouble() < continuation) value + 1 else 0
+            if (draw < continuation) value + 1 else 0
         }
     }
 

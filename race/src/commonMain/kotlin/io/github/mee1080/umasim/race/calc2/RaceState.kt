@@ -139,6 +139,8 @@ class RaceState(
     val system: SystemSetting,
     val paceMaker: RaceState?
 ) {
+    internal var baselineStateRecorder: RaceBaselineStateRecorder? = null
+
     fun getPhase(position: Double): Int {
         return when {
             position < 0 -> -1

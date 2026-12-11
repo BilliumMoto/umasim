@@ -12,6 +12,29 @@ import kotlin.test.assertTrue
 
 class RaceCalculatorTest {
 
+    /**
+     * Tested feature: A baseline recorder accepts one race and rejects reuse.
+     * Check: Record a race, try recording another in the used recorder, and retry with a fresh one.
+     * Mocks: none.
+     * Test would be deprecated if: The simulator supports reusing a baseline recorder.
+     */
+    @Test
+    fun reusedBaselineRecorderReportsHowToRecordAnotherRace() {
+        val calculator = RaceCalculator(SystemSetting())
+        val setting = RaceSetting()
+        val first = RaceBaselineStateRecorder(1..1, 0L)
+        calculator.simulateWithBaselineState(setting, first)
+        val before = first.frames.single()
+        val failure = assertFailsWith<IllegalStateException> {
+            calculator.simulateWithBaselineState(setting, first)
+        }
+        assertEquals("Use a fresh baseline recorder for each race", failure.message)
+        val fresh = RaceBaselineStateRecorder(1..1, 0L)
+        calculator.simulateWithBaselineState(setting, fresh)
+        assertEquals(listOf(before), first.frames)
+        assertEquals(1, fresh.frames.single().frame)
+    }
+
     @Test
     fun testGoalSpIsRecorded() {
         val setting = RaceSetting()

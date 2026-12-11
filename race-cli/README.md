@@ -6,6 +6,9 @@ The CLI exposes the simulator knobs backed by `RaceSetting`, `UmaStatus`, `Track
 
 ## Build
 
+Build with JDK 25. Run the JAR with Java 25 or newer. The launcher scripts
+and Python examples use the `java` executable on `PATH`.
+
 ```powershell
 .\gradlew.bat :race-cli:fatJar
 ```
@@ -525,3 +528,53 @@ The core race simulation knobs are exposed. These frontend workflows are not yet
 - Frontend graph display toggles. Use `includeFirstRunFrames` and plot in Python instead.
 - Course lookup by human-readable course name. Use numeric `location` and `course` IDs for now.
 - Explicit skill selection by skill id or rarity when duplicate names exist. The CLI currently selects the first fuzzy/name match.
+
+## Baseline lane-state export
+
+Add the optional `baselineState` object to request a versioned newline-delimited
+JSON stream. A request without this object returns the ordinary race JSON result.
+
+```json
+{
+  "count": 8,
+  "threads": 1,
+  "uma": {"style": "SASI", "skills": []},
+  "baselineState": {"schema": 1, "alternateSeed": 630800, "firstFrame": 400, "lastFrame": 1040}
+}
+```
+
+The stream starts with a `baselineState` header that includes the schema,
+requested count and inclusive frame range. Each `race` record contains a zero-based
+race index, starting gate, finish time without run-up, modified power, and one race's
+frames. A `complete` record carries the final count. Accept a stream only when the
+process succeeds and the terminal count matches the header and all ordered records.
+The default frame range is 1 through 5000. Both bounds are inclusive and
+the first frame must be at most the last frame within that range. A race
+emits no frame for the finish-crossing update, which ends before lane movement.
+If the requested window contains a frame with non-finite target speed,
+export reports the frame and the runner's modified power and exits
+without a completion record.
+
+A frame records the absolute 15 Hz update just after movement, control updates
+and skill checks, before lane movement. The frame's position and lane values
+describe that state. Phase uses the position at the start of movement.
+Baseline `targetSpeed` is `RaceState.targetSpeed` evaluated after skill activation
+and expiry. The ordinary `firstRunFrames` trace samples before movement and
+reports `RaceState.targetSpeed + RaceState.fullSpurtTargetSpeed` as its target speed.
+Overtake and side-block counters are the values actually available to the lane step.
+A skill can overwrite the observed overtake counter after the control draw.
+On a control update, each draw object supplies the start and continuation
+uniform values and the count immediately before the update. The simulator
+uses the continuation draw when that count is nonzero. The exporter supplies
+the unused alternative from a separate stream
+seeded by `alternateSeed` and race index. This seed controls only the unused draws.
+The frame range limits output without changing this draw sequence. When the
+simulator initializes the extra lane offset for the final corner or straight,
+that frame includes the native `extraMoveLaneDraw` used in its lane step.
+Keep the result artifact when exact replay is required.
+
+Baseline export accepts one thread and streams one race per JSON line. It uses
+its own response and frame range. `includeRuns` does not change this stream,
+and `includeFirstRunFrames`, `includeTimeCounts`, and `maxFrames` are unavailable
+in export mode. Run the CLI contract checks from the repository root after
+building the fat JAR with `python race-cli/test_baseline_state.py`.
