@@ -12,6 +12,29 @@ import kotlin.test.assertTrue
 
 class RaceCalculatorTest {
 
+    /**
+     * Tested feature: A baseline recorder accepts one race and rejects reuse.
+     * Check: Record a race, try recording another in the used recorder, and retry with a fresh one.
+     * Mocks: none.
+     * Test would be deprecated if: The simulator supports reusing a baseline recorder.
+     */
+    @Test
+    fun reusedBaselineRecorderReportsHowToRecordAnotherRace() {
+        val calculator = RaceCalculator(SystemSetting())
+        val setting = RaceSetting()
+        val first = RaceBaselineStateRecorder(1..1, 0L)
+        calculator.simulateWithBaselineState(setting, first)
+        val before = first.frames.single()
+        val failure = assertFailsWith<IllegalStateException> {
+            calculator.simulateWithBaselineState(setting, first)
+        }
+        assertEquals("Use a fresh baseline recorder for each race", failure.message)
+        val fresh = RaceBaselineStateRecorder(1..1, 0L)
+        calculator.simulateWithBaselineState(setting, fresh)
+        assertEquals(listOf(before), first.frames)
+        assertEquals(1, fresh.frames.single().frame)
+    }
+
     @Test
     fun testGoalSpIsRecorded() {
         val setting = RaceSetting()
@@ -44,6 +67,48 @@ class RaceCalculatorTest {
                 testSkill("normal"),
                 listOf(listOf(SkillCondition("always", "!=", 1))),
                 RaceSetting(),
+                CalculatedConditions(),
+            )
+        }
+    }
+
+    /**
+     * Tested feature: A chained skill requires its specified prior invoke and rejects a missing prior invoke.
+     * Check: Record the first and second invokes in turn, then request an invoke absent from the skill.
+     * Mocks: A synthetic skill with distinct first and second invoke identifiers.
+     * Test would be deprecated if: The race simulator stops supporting conditions on earlier invokes of the same skill.
+     */
+    @Test
+    fun chainedSkillRequiresItsSpecifiedInvoke() {
+        val template = allInSkill()
+        val (first, next) = template.invokes
+        val second = next.copy(
+            conditions = listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", first.index))),
+        )
+        val skill = template.copy(invokes = listOf(first, second))
+        val setting = RaceSetting()
+        val state = RaceState(
+            RaceSettingWithPassive(setting, PassiveBonus()),
+            RaceSimulationState(),
+            SystemSetting(),
+            null,
+        )
+        val check = checkCondition(
+            skill,
+            listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", second.index))),
+            setting,
+            CalculatedConditions(),
+        )
+
+        state.simulation.coolDownMap[first.coolDownId] = 0
+        assertFalse(check(state))
+        state.simulation.coolDownMap[second.coolDownId] = 0
+        assertTrue(check(state))
+        assertFailsWith<IllegalArgumentException> {
+            checkCondition(
+                skill,
+                listOf(listOf(SkillCondition("is_activate_other_skill_detail", "==", 99))),
+                setting,
                 CalculatedConditions(),
             )
         }

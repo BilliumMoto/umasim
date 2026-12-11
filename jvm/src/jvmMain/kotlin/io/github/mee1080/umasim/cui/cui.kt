@@ -23,9 +23,11 @@ import io.github.mee1080.umasim.scenario.Scenario
 val scenario = Scenario.URA
 
 fun openCui(args: Array<String>) {
+    simulateShuntaisai()
 //    simulateRamen()
 //    debugRamenSimulation()
-    simulateBC()
+//    debugShuntaisai(args)
+//    simulateBC()
 //    simulateOnsen()
 //    simulateMujinto()
 //    debugMujinto()

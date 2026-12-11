@@ -3,6 +3,7 @@ package io.github.mee1080.umasim.scenario
 import io.github.mee1080.umasim.data.*
 import io.github.mee1080.umasim.simulation2.*
 import io.github.mee1080.umasim.simulation2.Calculator.CalcInfo
+import io.github.mee1080.utility.mapIf
 
 /**
  * シナリオ固有の計算や動作を制御するためのインターフェース。
@@ -215,6 +216,20 @@ interface ScenarioCalculator {
     ): Int = 0
 
     /**
+     * サポカごとの得意率アップのシナリオ補正値を返します。
+     * [io.github.mee1080.umasim.simulation2.SimulationState.specialityRateUp] を通じて、サポカの配置決定時に使用されます。
+     * デフォルトでは [getSpecialityRateUp] にサポカのタイプを渡した値を返します。
+     *
+     * @param state 現在のシミュレーション状態
+     * @param member 対象のサポカ
+     * @return 得意率の加算値
+     */
+    fun getMemberSpecialityRateUp(
+        state: SimulationState,
+        member: MemberState,
+    ): Int = getSpecialityRateUp(state, member.card.type)
+
+    /**
      * 配置率アップのシナリオ補正値を返します。
      * [io.github.mee1080.umasim.simulation2.SimulationState.positionRateUp] を通じて、[io.github.mee1080.umasim.simulation2.Calculator.calcCardPositionSelection] で使用されます。
      * サポカが「どこにも配置されない（NONE）」確率を減少させ、いずれかのトレーニングに出現しやすくします。
@@ -240,6 +255,35 @@ interface ScenarioCalculator {
     ): Int = 0
 
     /**
+     * サポカごとのヒント発生率アップのシナリオ補正値を返します。
+     * [io.github.mee1080.umasim.simulation2.SimulationState.hintFrequencyUp] を通じて、ターン更新時のヒントアイコン表示判定に使用されます。
+     * サポカの担当などによって補正値が変わる場合に使用します。デフォルトは [getHintFrequencyUp] の値。
+     *
+     * @param state 現在のシミュレーション状態
+     * @param member 対象のサポカ
+     * @return ヒント発生率の加算値
+     */
+    fun getHintFrequencyUp(
+        state: SimulationState,
+        member: MemberState,
+    ): Int = getHintFrequencyUp(state, member.position)
+
+    /**
+     * トレーニングのヒントイベントで獲得するヒント個数の加算値を返します。
+     * [io.github.mee1080.umasim.simulation2.SimulationStateUpdater.selectTrainingHint] で使用されます。
+     *
+     * @param state 現在のシミュレーション状態
+     * @param position 対象のトレーニング
+     * @param member トレーニングに参加するメンバー
+     * @return ヒント個数の加算値
+     */
+    fun getHintCountUp(
+        state: SimulationState,
+        position: StatusType,
+        member: List<MemberState>,
+    ): Int = 0
+
+    /**
      * 全てのサポートカードでヒントが発生する状態かどうかを返します。
      * [io.github.mee1080.umasim.simulation2.SimulationState.allSupportHint] を通じて、[io.github.mee1080.umasim.simulation2.SimulationStateUpdater.selectTrainingHint] で使用されます。
      * trueを返すと、そのトレーニングに配置されている全てのサポカからヒント（スキル等）を獲得できます。
@@ -254,6 +298,19 @@ interface ScenarioCalculator {
     ): Boolean = false
 
     /**
+     * [isAllSupportHint] が true の場合に、ヒントを獲得できるメンバーかどうかを返します。
+     * デフォルトでは友人・グループ以外の全メンバー（ゲストを含む）が対象です。
+     *
+     * @param state 現在のシミュレーション状態
+     * @param member 対象のメンバー
+     * @return ヒント獲得対象なら true
+     */
+    fun isAllSupportHintTarget(
+        state: SimulationState,
+        member: MemberState,
+    ): Boolean = !member.outingType
+
+    /**
      * 失敗率低下のシナリオ補正値を返します。
      * [io.github.mee1080.umasim.simulation2.ActionPredictor.calcTrainingFailureRate] で使用されます。
      *
@@ -265,6 +322,22 @@ interface ScenarioCalculator {
     ): Int = 0
 
     /**
+     * トレーニングごとの失敗率低下のシナリオ補正値を返します。
+     * [io.github.mee1080.umasim.simulation2.ActionPredictor.calcTrainingFailureRate] で使用されます。
+     * トレーニングの種類や参加メンバーによって補正値が変わる場合に使用します。デフォルトは [getFailureRateDown] の値。
+     *
+     * @param state 現在のシミュレーション状態
+     * @param training 対象のトレーニング
+     * @param member トレーニングに参加するメンバー
+     * @return 失敗率を何パーセント軽減するか
+     */
+    fun getFailureRateDown(
+        state: SimulationState,
+        training: TrainingBase,
+        member: List<MemberState>,
+    ): Int = getFailureRateDown(state)
+
+    /**
      * 体力消費軽減のシナリオ補正値を返します。
      * [io.github.mee1080.umasim.simulation2.Calculator.calcTrainingHp] で使用されます。
      *
@@ -274,6 +347,18 @@ interface ScenarioCalculator {
     fun getHpCostDown(
         scenarioStatus: ScenarioStatus,
     ): Int = 0
+
+    /**
+     * トレーニングごとの体力消費軽減のシナリオ補正値を返します。
+     * [io.github.mee1080.umasim.simulation2.Calculator.calcTrainingHp] で使用されます。
+     * トレーニングの種類や参加メンバーによって補正値が変わる場合に使用します。デフォルトは [getHpCostDown] の値。
+     *
+     * @param info トレーニングの計算情報
+     * @return 消費体力を何パーセント軽減するか
+     */
+    fun getHpCostDown(
+        info: CalcInfo,
+    ): Int = info.scenarioStatus?.let { getHpCostDown(it) } ?: 0
 
     /**
      * 追加で配置されるメンバー数を返します。
@@ -322,4 +407,49 @@ interface ScenarioCalculator {
         state: SimulationState,
         member: List<MemberState>,
     ): List<MemberState> = member
+}
+
+/**
+ * 指定したトレーニングに編成サポカを1人ずつ追加で配置する
+ *
+ * 配置されていない編成サポカからランダムな順番に選び、足りなければ全編成サポカから選ぶ。
+ * 配置が5人を超える場合はゲストを外す。
+ */
+fun addSupportToTrainings(
+    memberList: List<MemberState>,
+    targetTypes: List<StatusType>,
+): List<MemberState> {
+    val supportMember = memberList.filter { !it.guest && !it.outingType }
+    val candidates = supportMember.filter { it.positions.isEmpty() }.shuffled().toMutableList()
+    val positionMap = buildMap {
+        memberList.forEach { member ->
+            member.positions.forEach { type ->
+                getOrPut(type) { mutableListOf() }.add(member)
+            }
+        }
+    }
+    var newMemberList = memberList
+    targetTypes.forEach { targetType ->
+        val positioned = positionMap[targetType] ?: emptyList()
+        val positionedSupport = positioned.filter { !it.guest }.map { it.index }.toSet()
+        if (positionedSupport.size >= 5) return@forEach
+        var targetIndex = candidates.indexOfFirst { !positionedSupport.contains(it.index) }
+        if (targetIndex == -1 && candidates.size < 6) {
+            candidates += supportMember.shuffled()
+            targetIndex = candidates.indexOfFirst { !positionedSupport.contains(it.index) }
+            if (targetIndex == -1) return@forEach
+        }
+        val target = candidates.removeAt(targetIndex)
+        newMemberList = newMemberList.mapIf({ it.index == target.index }) {
+            it.copy(additionalPosition = it.additionalPosition + targetType)
+        }
+        if (positioned.size >= 5) {
+            val removeIndex = positioned.last { it.guest }.index
+            newMemberList = newMemberList.mapIf({ it.index == removeIndex }) {
+                it.copy(position = StatusType.NONE)
+            }
+        }
+    }
+
+    return newMemberList
 }

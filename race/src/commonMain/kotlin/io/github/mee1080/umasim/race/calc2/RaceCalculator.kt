@@ -33,14 +33,27 @@ class RaceCalculator(
 ) {
 
     fun simulate(setting: RaceSetting, keepFrameHistory: Boolean = true): Pair<RaceSimulationResult, RaceState> {
-        val state = setting.initializeState(keepFrameHistory = keepFrameHistory)
-        val result = state.progressRace()
-        return result to state
+        return simulateRace(setting, keepFrameHistory, null)
+    }
+
+    fun simulateWithBaselineState(
+        setting: RaceSetting,
+        recorder: RaceBaselineStateRecorder,
+    ): RaceSimulationResult = simulateRace(setting, false, recorder).first
+
+    private fun simulateRace(
+        setting: RaceSetting,
+        keepFrameHistory: Boolean,
+        recorder: RaceBaselineStateRecorder?,
+    ): Pair<RaceSimulationResult, RaceState> {
+        val state = setting.initializeState(keepFrameHistory = keepFrameHistory, recorder = recorder)
+        return state.progressRace() to state
     }
 
     private fun RaceSetting.initializeState(
         isVirtualLeader: Boolean = false,
         keepFrameHistory: Boolean = true,
+        recorder: RaceBaselineStateRecorder? = null,
     ): RaceState {
         val invokedSkills = invokeSkills()
         val gateCount = track.gateCount
@@ -73,6 +86,8 @@ class RaceCalculator(
             )
         } else null
         val state = RaceState(settingWithPassive, simulationState, system, virtualLeader)
+        recorder?.start(gateNumber, state.setting.modifiedPower)
+        state.baselineStateRecorder = recorder
         val simulation = state.simulation
         if (!state.setting.fixRandom) {
             simulation.startDelay = Random.nextDouble() * 0.1
@@ -429,10 +444,13 @@ private fun RaceState.updateFrame(): Boolean {
     }
 
     // スキル条件近似
+    baselineStateRecorder?.beginFrame(simulation.frameElapsed)
     if (changeSecond) {
         approximateConditions.forEach { entry ->
+            baselineStateRecorder?.beginControl(entry.key)
             simulation.specialState[entry.key] = entry.value.update(this, simulation.specialState[entry.key] ?: 0)
         }
+        baselineStateRecorder?.beginControl(null)
     }
 
     // Calculate target speed of next frame and do heal/fatigue
@@ -449,6 +467,7 @@ private fun RaceState.updateFrame(): Boolean {
     simulation.operatingSkills.removeAll(endedSkills)
 
     // レーン移動
+    baselineStateRecorder?.record(this, changeSecond)
     applyMoveLane()
 
     frame = frame.copy(
@@ -660,8 +679,10 @@ fun RaceState.applyMoveLane() {
 
     // 最終コーナー/最終直線での目標レーン計算
     if (simulation.extraMoveLane < 0.0 && isAfterFinalCornerOrInFinalStraight) {
-        simulation.extraMoveLane =
-            min(currentLane / 0.1, setting.trackDetail.maxLaneDistance) * 0.5 + Random.nextDouble(0.1)
+        val baseLane = min(currentLane / 0.1, setting.trackDetail.maxLaneDistance) * 0.5
+        val draw = Random.nextDouble(0.1)
+        simulation.extraMoveLane = baseLane + draw
+        baselineStateRecorder?.recordExtraMoveLaneDraw(draw)
     }
 
     // 固定モード（危険回避）

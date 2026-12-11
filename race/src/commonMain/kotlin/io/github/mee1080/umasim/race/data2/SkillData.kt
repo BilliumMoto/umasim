@@ -88,10 +88,11 @@ class ApproximateStartContinue(
     override val valueOnStart: Int = 0,
 ) : ApproximateCondition {
     override fun update(state: RaceState, value: Int): Int {
+        val draw = state.baselineStateRecorder?.controlDraw(value) ?: Random.nextDouble()
         return if (value == 0) {
-            if (Random.nextDouble() < start) 1 else 0
+            if (draw < start) 1 else 0
         } else {
-            if (Random.nextDouble() < continuation) value + 1 else 0
+            if (draw < continuation) value + 1 else 0
         }
     }
 
@@ -934,6 +935,24 @@ data class SkillEffect(
             37 -> {
                 // チームランクがS以上なら効果が増える（情熱と挑戦の先の栄光）
                 value * 1.2
+            }
+
+            40 -> {
+                // 総盛り上がりPtが高いほど効果が増える（極上の感謝を！）
+                value * 1.2
+            }
+
+            41 -> {
+                // 合計演目Lvが30以上なら効果が増える（名にし負う夢）
+                value * 1.2
+            }
+
+            42 -> {
+                // マイルか中距離なら効果が増える（灰雪の冠）
+                when {
+                    state.setting.trackDetail.distanceType == 2 || state.setting.trackDetail.distanceType == 3 -> value + 500.0
+                    else -> value.toDouble()
+                }
             }
 
             else -> value.toDouble()

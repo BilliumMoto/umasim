@@ -282,8 +282,11 @@ private fun checkCondition(
 
         "change_order_up_finalcorner_after" -> condition.checkSpecialState()
 
-        "is_activate_other_skill_detail" -> condition.withAssert("==", 1) {
-            { simulation.coolDownMap.containsKey(skill.id) }
+        "is_activate_other_skill_detail" -> condition.withAssert("==") {
+            val targetId = requireNotNull(skill.invokes.firstOrNull { it.index == condition.value }) {
+                "Skill ${skill.id} references missing invoke ${condition.value}: $condition"
+            }.coolDownId
+            { simulation.coolDownMap.containsKey(targetId) }
         }
 
         "popularity" -> {
@@ -307,6 +310,8 @@ private fun checkCondition(
         "overtake_target_no_order_up_time" -> condition.checkSpecialState()
 
         "is_tight_track" -> condition.preChecked(baseSetting.trackDetail.tightTrack)
+
+        "is_run_at_full_speed" -> condition.checkInRaceBool { simulation.fullSpurt }
 
         "run_at_full_speed_random" -> condition.checkInRaceBool {
             val position = simulation.fullSpurtRandomPosition[skill.id] ?: return@checkInRaceBool false

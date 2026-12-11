@@ -31,6 +31,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import io.github.mee1080.umasim.race.calc2.RaceBaselineStateRecorder
+import io.github.mee1080.umasim.race.calc2.BaselineLaneFrame
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -51,6 +53,7 @@ data class RaceCliRequest(
     val includeRuns: Boolean = true,
     val includeTimeCounts: Boolean = false,
     val includeFirstRunFrames: Boolean = false,
+    val baselineState: RaceBaselineStateInput? = null,
     val maxFrames: Int? = null,
     val uma: UmaStatusInput = UmaStatusInput(),
     val track: TrackInput? = null,
@@ -261,8 +264,12 @@ fun main(args: Array<String>) {
         val input = readInput(args)
         val request = json.decodeFromString<RaceCliRequest>(input)
         loadData(request)
-        val response = simulate(request)
-        writeJson(response)
+        val baselineState = request.baselineState
+        if (baselineState == null) {
+            writeJson(simulate(request))
+        } else {
+            exportBaselineState(request, baselineState)
+        }
     } catch (e: Exception) {
         System.err.println("race-cli failed: ${e.javaClass.name}: ${e.message ?: "(no message)"}")
         e.stackTraceToString().lineSequence().drop(1).take(8).forEach {
@@ -276,6 +283,56 @@ private inline fun <reified T> writeJson(value: T) {
     System.out.write(json.encodeToString(value).toByteArray(Charsets.UTF_8))
     System.out.write('\n'.code)
     System.out.flush()
+}
+
+@Serializable
+data class RaceBaselineStateInput(
+    val schema: Int,
+    val alternateSeed: Long,
+    val firstFrame: Int = 1,
+    val lastFrame: Int = 5000,
+)
+
+@Serializable
+private data class BaselineStateHeader(
+    val kind: String,
+    val schema: Int,
+    val count: Int,
+    val firstFrame: Int,
+    val lastFrame: Int,
+)
+
+@Serializable
+private data class BaselineStateRace(
+    val kind: String,
+    val index: Int,
+    val gate: Int,
+    val finishSeconds: Double,
+    val modifiedPower: Int,
+    val frames: List<BaselineLaneFrame>,
+)
+
+@Serializable
+private data class BaselineStateEnd(val kind: String, val count: Int)
+
+private fun exportBaselineState(request: RaceCliRequest, input: RaceBaselineStateInput) {
+    require(input.schema == 1) { "Unsupported baseline state schema" }
+    require(request.count > 0 && request.threads == 1) { "Baseline export requires a positive count and one thread" }
+    require(input.firstFrame in 1..input.lastFrame && input.lastFrame <= 5000) { "Invalid baseline frame range" }
+    require(!request.includeFirstRunFrames && !request.includeTimeCounts && request.maxFrames == null) {
+        "Baseline export uses its own frame range and response"
+    }
+
+    val setting = request.toRaceSetting()
+    val calculator = RaceCalculator(request.system.toSystemSetting())
+    writeJson(BaselineStateHeader("baselineState", input.schema, request.count, input.firstFrame, input.lastFrame))
+    repeat(request.count) { index ->
+        val recorder = RaceBaselineStateRecorder(input.firstFrame..input.lastFrame, input.alternateSeed + index)
+        val result = calculator.simulateWithBaselineState(setting, recorder)
+        writeJson(BaselineStateRace("race", index, recorder.gateNumber, result.raceTimeWithoutRunUp,
+            recorder.modifiedPower, recorder.frames))
+    }
+    writeJson(BaselineStateEnd("complete", request.count))
 }
 
 private fun parseDataMode(args: Array<String>): String? {
@@ -678,6 +735,8 @@ private fun printHelp() {
         By default dataDir is "data" and must contain skill_data.txt and event_track.txt.
         Enum fields accept Kotlin enum names, and Japanese labels where the simulator defines one.
         Data dump types: track, event-track, skill, chara, enum, all.
+        To stream baseline lane state, add "baselineState": {"schema":1,"alternateSeed":0}
+        to the JSON input. Optional firstFrame and lastFrame bound the output.
         """.trimIndent()
     )
 }
